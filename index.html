@@ -1,0 +1,253 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>WebHub Helpline</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --wa-teal: #075e54; --wa-bg: #e5ddd5; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f0f2f5; height: 100vh; overflow: hidden; }
+        
+        /* Auth */
+        #auth-screen { position: fixed; inset: 0; background: white; z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+        .auth-box { width: 100%; max-width: 350px; text-align: center; }
+        .auth-input { width: 100%; padding: 15px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; width: 100%; box-sizing: border-box; }
+        .auth-btn { width: 100%; padding: 15px; background: var(--wa-teal); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+        /* Main UI */
+        #app { display: none; height: 100vh; flex-direction: column; }
+        .header { background: var(--wa-teal); color: white; padding: 15px; display: flex; align-items: center; justify-content: space-between; }
+        .header h2 { margin: 0; font-size: 18px; }
+
+        #user-list { flex: 1; overflow-y: auto; background: white; }
+        .chat-row { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid #eee; cursor: pointer; }
+        .avatar { width: 45px; height: 45px; border-radius: 50%; background: #128c7e; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-right: 15px; text-transform: uppercase; }
+        .chat-info { flex: 1; }
+        .chat-name { font-weight: 600; }
+
+        /* Chat Window */
+        #chat-window { display: none; position: fixed; inset: 0; background: var(--wa-bg); z-index: 1500; flex-direction: column; }
+        .msg-container { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 5px; background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); }
+        .msg { max-width: 80%; padding: 8px 12px; border-radius: 8px; font-size: 15px; box-shadow: 0 1px 1px rgba(0,0,0,0.1); }
+        .msg.sent { align-self: flex-end; background: #dcf8c6; }
+        .msg.received { align-self: flex-start; background: white; }
+
+        .input-bar { background: #f0f0f0; padding: 10px; display: flex; gap: 10px; }
+        .input-bar input { flex: 1; padding: 12px; border-radius: 20px; border: none; outline: none; }
+        
+        /* Admin Management */
+        #admin-panel { display: none; position: fixed; inset: 0; background: white; z-index: 2500; padding: 20px; }
+        .add-fab { position: fixed; bottom: 25px; right: 25px; width: 55px; height: 55px; background: #25d366; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; border: none; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen">
+        <div class="auth-box">
+            <h1 style="color:var(--wa-teal)">WebHub Helpline</h1>
+            <input type="text" id="login-name" class="auth-input" placeholder="Account Name">
+            <input type="password" id="login-pass" class="auth-input" placeholder="Password">
+            <button class="auth-btn" onclick="handleAuth()">LOGIN</button>
+            <p id="err" style="color:red; font-size:12px; margin-top:10px;"></p>
+        </div>
+    </div>
+
+    <div id="app">
+        <div class="header">
+            <h2>Helpline Chats</h2>
+            <i class="fa fa-sign-out-alt" onclick="logout()" style="cursor:pointer;"></i>
+        </div>
+        <div id="user-list"></div>
+        <button id="admin-btn" class="add-fab" style="display:none;" onclick="toggleAdmin(true)">+</button>
+    </div>
+
+    <div id="admin-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>Manage Creators</h3>
+            <i class="fa fa-times" onclick="toggleAdmin(false)" style="font-size:20px; cursor:pointer;"></i>
+        </div>
+        <input type="text" id="new-name" class="auth-input" placeholder="Enter Creator Name">
+        <button class="auth-btn" onclick="addCreator()">ADD TO HELPLINE</button>
+        <hr>
+        <div id="allowed-list-display"></div>
+    </div>
+
+    <div id="chat-window">
+        <div class="header">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <i class="fa fa-arrow-left" onclick="closeChat()"></i>
+                <div id="chat-head-avatar" class="avatar" style="width:35px; height:35px; font-size:14px;"></div>
+                <h2 id="chat-target-name"></h2>
+            </div>
+        </div>
+        <div class="msg-container" id="chat-msgs"></div>
+        <div class="input-bar">
+            <input type="text" id="msg-input" placeholder="Type a message...">
+            <button onclick="sendMsg()" style="border:none; background:none; color:var(--wa-teal); font-size:20px;"><i class="fa fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCIaUvxEhJ7EBQY5pAH4k7fAGMCKpacYWE",
+            authDomain: "web-hub-6747f.firebaseapp.com",
+            databaseURL: "https://web-hub-6747f-default-rtdb.firebaseio.com",
+            projectId: "web-hub-6747f",
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let myUser = localStorage.getItem('wh_user') || "";
+        let isAdmin = myUser.toLowerCase() === "official web";
+        let activeChat = "";
+
+        if(myUser) startApp();
+
+        async function handleAuth() {
+            const name = document.getElementById('login-name').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+            const err = document.getElementById('err');
+            if(!name || !pass) return;
+
+            const userRef = db.ref('app_users/' + name.toLowerCase());
+            const snap = await userRef.get();
+
+            if(name.toLowerCase() === "official web") {
+                if(!snap.exists()) {
+                    await userRef.set({ password: pass });
+                } else if(snap.val().password !== pass) {
+                    err.innerText = "Invalid Official Password!"; return;
+                }
+                saveAndStart(name);
+            } else {
+                // Check if added by admin
+                const allowedSnap = await db.ref('helpline_allowed').get();
+                let isOK = false;
+                allowedSnap.forEach(c => { if(c.val().toLowerCase() === name.toLowerCase()) isOK = true; });
+                
+                if(!isOK) { err.innerText = "You are not authorized by Admin!"; return; }
+
+                if(!snap.exists()) {
+                    await userRef.set({ password: pass });
+                    saveAndStart(name);
+                } else if(snap.val().password === pass) {
+                    saveAndStart(name);
+                } else {
+                    err.innerText = "Incorrect WebHub Password!";
+                }
+            }
+        }
+
+        function saveAndStart(name) {
+            localStorage.setItem('wh_user', name);
+            myUser = name;
+            isAdmin = (name.toLowerCase() === "official web");
+            startApp();
+        }
+
+        function startApp() {
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app').style.display = 'flex';
+            if(isAdmin) {
+                document.getElementById('admin-btn').style.display = 'flex';
+                loadAdminInbox();
+            } else {
+                renderUserRow("Official Web");
+            }
+        }
+
+        function getAvatar(name) { return name.split(' ').map(x => x[0]).join('').substring(0,2).toUpperCase(); }
+
+        function renderUserRow(name) {
+            const list = document.getElementById('user-list');
+            list.innerHTML = `<div class="chat-row" onclick="openChat('${name}')">
+                <div class="avatar">${getAvatar(name)}</div>
+                <div class="chat-info"><div class="chat-name">${name}</div></div>
+            </div>`;
+        }
+
+        function loadAdminInbox() {
+            db.ref('helpline_chats').on('value', snap => {
+                const list = document.getElementById('user-list');
+                list.innerHTML = "";
+                snap.forEach(child => {
+                    if(child.key === 'official web') return;
+                    const row = document.createElement('div');
+                    row.className = 'chat-row';
+                    row.innerHTML = `<div class="avatar" onclick="openChat('${child.key}')">${getAvatar(child.key)}</div>
+                        <div class="chat-info" onclick="openChat('${child.key}')"><div class="chat-name">${child.key}</div></div>
+                        <i class="fa fa-trash" style="color:#ccc" onclick="deleteChat('${child.key}')"></i>`;
+                    list.appendChild(row);
+                });
+            });
+        }
+
+        function toggleAdmin(show) {
+            document.getElementById('admin-panel').style.display = show ? 'block' : 'none';
+            if(show) {
+                db.ref('helpline_allowed').on('value', snap => {
+                    const display = document.getElementById('allowed-list-display');
+                    display.innerHTML = "<h4>Allowed Creators:</h4>";
+                    snap.forEach(c => {
+                        display.innerHTML += `<div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                            <span>${c.val()}</span><i class="fa fa-user-minus" style="color:red" onclick="removeAllowed('${c.key}')"></i>
+                        </div>`;
+                    });
+                });
+            }
+        }
+
+        function addCreator() {
+            const name = document.getElementById('new-name').value.trim();
+            if(name) db.ref('helpline_allowed').push(name).then(() => {
+                document.getElementById('new-name').value = "";
+                alert(name + " added!");
+            });
+        }
+
+        function removeAllowed(key) { if(confirm("Remove this creator?")) db.ref('helpline_allowed').child(key).remove(); }
+        function deleteChat(name) { if(confirm("Delete chat history?")) db.ref('helpline_chats/' + name).remove(); }
+
+        function openChat(name) {
+            activeChat = name;
+            document.getElementById('chat-window').style.display = 'flex';
+            document.getElementById('chat-target-name').innerText = name;
+            document.getElementById('chat-head-avatar').innerText = getAvatar(name);
+            loadMsgs();
+        }
+
+        function closeChat() { document.getElementById('chat-window').style.display = 'none'; }
+
+        function loadMsgs() {
+            const chatID = isAdmin ? activeChat : myUser;
+            db.ref('helpline_chats/' + chatID.toLowerCase()).on('value', snap => {
+                const box = document.getElementById('chat-msgs');
+                box.innerHTML = "";
+                snap.forEach(c => {
+                    const d = c.val();
+                    const type = d.sender.toLowerCase() === myUser.toLowerCase() ? 'sent' : 'received';
+                    box.innerHTML += `<div class="msg ${type}">${d.text}</div>`;
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+        }
+
+        function sendMsg() {
+            const input = document.getElementById('msg-input');
+            if(!input.value.trim()) return;
+            const chatID = isAdmin ? activeChat : myUser;
+            db.ref('helpline_chats/' + chatID.toLowerCase()).push({
+                sender: myUser,
+                text: input.value,
+                time: Date.now()
+            });
+            input.value = "";
+        }
+
+        function logout() { localStorage.clear(); location.reload(); }
+    </script>
+</body>
+</html>
